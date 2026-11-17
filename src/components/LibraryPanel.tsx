@@ -3,6 +3,7 @@ import { hasLinkedCopy, useStore } from '../store';
 import { KINDS, KIND_META, type Kind } from '../types';
 import { addCardWithToast, askDeleteLibraryCard } from './actions';
 import { CardView } from './CardView';
+import { openImportCards } from './ImportCards';
 import { Icon, cycle } from './ui';
 
 export const DRAG_LIB = (k: Kind) => `application/x-edi-lib-${k}`;
@@ -43,14 +44,25 @@ export function LibraryPanel() {
                   {KIND_META[kind].plural}
                   <span className="count">{cards.length}</span>
                 </h3>
-                <button
-                  type="button"
-                  className="glass-btn small"
-                  onClick={() => add(kind)}
-                  aria-label={`New ${KIND_META[kind].label} card`}
-                >
-                  <Icon name="plus" size={13} /> New
-                </button>
+                <div className="lib-head-actions">
+                  <button
+                    type="button"
+                    className="glass-btn small"
+                    onClick={() => openImportCards(kind)}
+                    aria-label={`Import ${KIND_META[kind].plural.toLowerCase()} from another project`}
+                    title="Import cards from another project"
+                  >
+                    <Icon name="import" size={13} /> Import
+                  </button>
+                  <button
+                    type="button"
+                    className="glass-btn small"
+                    onClick={() => add(kind)}
+                    aria-label={`New ${KIND_META[kind].label} card`}
+                  >
+                    <Icon name="plus" size={13} /> New
+                  </button>
+                </div>
               </div>
               <div className="lib-cards">
                 {cards.map((c) => (

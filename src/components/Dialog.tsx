@@ -18,6 +18,8 @@ interface DialogRequest {
   title: string;
   message?: string;
   body?: ReactNode;
+  /** Renders the body itself (with its own buttons); `close` settles the dialog. */
+  render?: (close: (value?: string | null) => void) => ReactNode;
   wide?: boolean;
   buttons: DialogButton[];
   resolve: (value: string | null) => void;
@@ -67,6 +69,14 @@ export function openPanel(title: string, body: ReactNode): Promise<void> {
   return new Promise((resolve) => push({ title, body, wide: true, buttons: [{ label: 'Close', value: 'close', tone: 'plain', focus: true }], resolve: () => resolve() }));
 }
 
+/**
+ * A dialog whose content (and buttons) are a component. Resolves with the value passed
+ * to `close`, or null when dismissed (Esc / backdrop).
+ */
+export function openDialog(opts: { title: string; wide?: boolean; render: (close: (value?: string | null) => void) => ReactNode }): Promise<string | null> {
+  return new Promise((resolve) => push({ title: opts.title, wide: opts.wide, render: opts.render, buttons: [], resolve }));
+}
+
 export function DialogHost() {
   const req = useDialog((s) => s.current);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -78,7 +88,7 @@ export function DialogHost() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.preventDefault(); settle(null); }
       if (e.key === 'Tab' && boxRef.current) {
-        const f = [...boxRef.current.querySelectorAll<HTMLElement>('button, input, a[href]')].filter((x) => !(x as HTMLButtonElement).disabled);
+        const f = [...boxRef.current.querySelectorAll<HTMLElement>('button, input, textarea, a[href]')].filter((x) => !(x as HTMLButtonElement).disabled);
         const i = f.indexOf(document.activeElement as HTMLElement);
         e.preventDefault();
         f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length]?.focus();
@@ -105,7 +115,8 @@ export function DialogHost() {
         <h2 id="dlg-title">{req.title}</h2>
         {req.message && <p id="dlg-msg">{req.message}</p>}
         {req.body}
-        <div className="dialog-actions">
+        {req.render?.((v) => settle(v ?? null))}
+        {req.buttons.length > 0 && <div className="dialog-actions">
           {req.buttons.map((b) => (
             <button
               key={b.value}
@@ -117,7 +128,7 @@ export function DialogHost() {
               {b.label}
             </button>
           ))}
-        </div>
+        </div>}
       </div>
     </div>
   );

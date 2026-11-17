@@ -24,6 +24,43 @@ export interface AppData {
   location: Location;
 }
 
+/** What a project holds: everything except app-wide display preferences. */
+export interface ProjectData {
+  library: CardDef[];
+  scenarios: Scenario[];
+  activeScenarioId: string | null;
+  analysis: { slots: string[] };
+  location: Location;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  description?: string;
+  /** ms since epoch */
+  createdAt: number;
+  updatedAt: number;
+  /** Tombstone, kept so a deletion syncs to other devices. */
+  deleted?: boolean;
+  data: ProjectData;
+}
+
+export interface AccountUser {
+  id: string;
+  email: string;
+  name?: string;
+  avatar?: string;
+}
+
+export type SyncStatus = 'local' | 'syncing' | 'synced' | 'offline' | 'error';
+
+export interface Account {
+  user: AccountUser | null;
+  status: SyncStatus;
+  lastSync: number | null;
+  error?: string;
+}
+
 /** Something just created that the UI should scroll to and focus. Not persisted. */
 export interface FocusTarget {
   id: string;
@@ -78,13 +115,29 @@ interface Actions {
   clearFocus: (id: string) => void;
   /** Remove every scenario and library card (keeps location / display settings). */
   startOver: () => void;
-  /** Load a shared project: replace everything, or add its cards & scenarios alongside. */
-  importProject: (p: SharedProject, mode: 'replace' | 'add') => void;
+  /** Load a shared project: as a new project, replacing this one, or alongside this one's cards & scenarios. */
+  importProject: (p: SharedProject, mode: 'new' | 'replace' | 'add') => void;
+
+  /** Create and open a blank project (or one holding `data`); returns its id. */
+  createProject: (name: string, description?: string, data?: Partial<ProjectData>) => string;
+  openProject: (id: string) => void;
+  updateProjectInfo: (id: string, name: string, description?: string) => void;
+  deleteProject: (id: string) => void;
+  /** Copy library cards from another project into the open one; returns how many. */
+  importCards: (fromProjectId: string, cardIds: string[]) => number;
+  /** Replace the project list (sync); reloads the open project if its data changed. */
+  applyProjects: (projects: Project[]) => void;
+  setAccount: (fn: (a: Account) => void) => void;
 }
 
 export type MobilePane = 'library' | 'scenario';
 
 export type Store = AppData & Actions & {
+  /** Every project, including tombstones. The open one's data mirrors the top-level fields. */
+  projects: Project[];
+  currentProjectId: string;
+  /** Login / sync state (not persisted). */
+  account: Account;
   focusTarget: FocusTarget | null;
   /** Which builder pane is shown on phones (not persisted). */
   mobilePane: MobilePane;
@@ -161,6 +214,48 @@ export function emptyData(): AppData {
     analysis: { slots: [] }, location: { ...DEFAULT_LOCATION },
   };
 }
+
+export function blankProjectData(location: Location = DEFAULT_LOCATION): ProjectData {
+  return { library: [], scenarios: [], activeScenarioId: null, analysis: { slots: [] }, location: { ...location } };
+}
+
+export const DEFAULT_PROJECT_NAME = 'My project';
+
+export function newProject(name: string, data: ProjectData, description?: string): Project {
+  const now = Date.now();
+  return { id: uid(), name: name.trim(), ...(description?.trim() ? { description: description.trim() } : {}), createdAt: now, updatedAt: now, data };
+}
+
+/** Projects the user can see, most recently modified first. */
+export const liveProjects = (ps: Project[]) => ps.filter((p) => !p.deleted).sort((a, b) => b.updatedAt - a.updatedAt);
+
+/** Is this name (trimmed, any case) used by another live project? */
+export function projectNameTaken(projects: Project[], name: string, exceptId?: string): boolean {
+  const n = name.trim().toLowerCase();
+  return projects.some((p) => !p.deleted && p.id !== exceptId && p.name.trim().toLowerCase() === n);
+}
+
+/** `base`, or the first free "base (n)". */
+export function uniqueProjectName(projects: Project[], base: string): string {
+  return projectNameTaken(projects, base) ? uniqueCopyName(base, liveProjects(projects).map((p) => p.name)) : base;
+}
+
+const pickData = (s: ProjectData): ProjectData => ({
+  library: s.library,
+  scenarios: s.scenarios,
+  activeScenarioId: s.activeScenarioId,
+  analysis: s.analysis,
+  location: s.location,
+});
+
+/** Working-copy fields for a project (same references, so the mirror watcher sees no edit). */
+const loadData = (d: ProjectData) => ({
+  library: d.library,
+  scenarios: d.scenarios,
+  activeScenarioId: d.activeScenarioId,
+  analysis: d.analysis,
+  location: d.location,
+});
 
 export function sampleData(): AppData {
   const salary = card('income', 'Office salary', '72000', 'annually');
@@ -289,11 +384,19 @@ export function markWelcomed() {
   try { localStorage.setItem(WELCOMED_KEY, '1'); } catch { /* private mode */ }
 }
 
+const firstProject = newProject(DEFAULT_PROJECT_NAME, blankProjectData());
+
+type Persisted = { projects: Project[]; currentProjectId: string; view: View; period: Period };
+
 export const useStore = create<Store>()(
   persist(
     immer((set, get) => ({
-      // New visitors get a fresh start: no cards, no scenarios, default location (Canada / NB).
+      // New visitors get a fresh start: one blank project, default location (Canada / NB).
       ...emptyData(),
+      ...loadData(firstProject.data),
+      projects: [firstProject],
+      currentProjectId: firstProject.id,
+      account: { user: null, status: 'local', lastSync: null },
       focusTarget: null,
       mobilePane: 'scenario',
       setMobilePane: (p) => set((s) => { s.mobilePane = p; }),
@@ -531,7 +634,22 @@ export const useStore = create<Store>()(
           // Matching the app-wide default re-links it (and drops the name suffix).
           sc.location = { linked: sameLocation(loc, s.location), country: loc.country, region: loc.region };
         }),
-      importProject: (p, mode) =>
+      importProject: (p, mode) => {
+        if (mode === 'new') {
+          const fresh = reId(p);
+          get().createProject(uniqueProjectName(get().projects, 'Shared project'), undefined, {
+            library: fresh.library,
+            scenarios: fresh.scenarios,
+            activeScenarioId: fresh.scenarios[0]?.id ?? null,
+            analysis: { slots: fresh.stage },
+            location: { ...p.location },
+          });
+          set((s) => {
+            s.period = p.period;
+            s.mobilePane = 'scenario';
+          });
+          return;
+        }
         set((s) => {
           const fresh = reId(p);
           if (mode === 'replace') {
@@ -555,7 +673,112 @@ export const useStore = create<Store>()(
           s.view = 'build';
           s.mobilePane = 'scenario';
           s.focusTarget = null;
+        });
+      },
+
+      createProject: (name, description, data) => {
+        const d: ProjectData = { ...blankProjectData(get().location), ...data };
+        const p = newProject(name, d, description);
+        set((s) => {
+          s.projects.push(p);
+          s.currentProjectId = p.id;
+          Object.assign(s, loadData(p.data));
+          s.view = 'build';
+          s.focusTarget = null;
+        });
+        return p.id;
+      },
+      openProject: (id) => {
+        const p = get().projects.find((x) => x.id === id && !x.deleted);
+        if (!p || id === get().currentProjectId) return;
+        set((s) => {
+          s.currentProjectId = id;
+          Object.assign(s, loadData(p.data));
+          s.view = 'build';
+          s.focusTarget = null;
+        });
+      },
+      updateProjectInfo: (id, name, description) =>
+        set((s) => {
+          const p = s.projects.find((x) => x.id === id);
+          if (!p) return;
+          p.name = name.trim();
+          if (description?.trim()) p.description = description.trim();
+          else delete p.description;
+          p.updatedAt = Date.now();
         }),
+      deleteProject: (id) => {
+        // One `set`, so the working-copy watcher never writes the open project back into its tombstone.
+        const st = get();
+        if (!st.projects.some((x) => x.id === id && !x.deleted)) return;
+        const wasOpen = id === st.currentProjectId;
+        const others = liveProjects(st.projects).filter((p) => p.id !== id);
+        const fresh = wasOpen && !others.length ? newProject(DEFAULT_PROJECT_NAME, blankProjectData(st.location)) : null;
+        const next = wasOpen ? (others[0] ?? fresh) : null;
+        set((s) => {
+          const p = s.projects.find((x) => x.id === id)!;
+          p.deleted = true;
+          p.updatedAt = Date.now();
+          p.data = blankProjectData(p.data.location);
+          if (fresh) s.projects.push(fresh);
+          if (next) {
+            s.currentProjectId = next.id;
+            Object.assign(s, loadData(next.data));
+            s.view = 'build';
+            s.focusTarget = null;
+          }
+        });
+      },
+      importCards: (fromProjectId, cardIds) => {
+        const src = get().projects.find((p) => p.id === fromProjectId);
+        if (!src) return 0;
+        const want = new Set(cardIds);
+        const picked = src.data.library.filter((c) => want.has(c.id));
+        if (!picked.length) return 0;
+        set((s) => {
+          const names = s.library.map((c) => c.name);
+          let first: string | null = null;
+          for (const c of picked) {
+            const copy: CardDef = { ...clone(c), id: uid(), fields: c.fields.map((f) => ({ ...f, id: uid() })) };
+            if (names.some((n) => n.trim().toLowerCase() === copy.name.trim().toLowerCase()))
+              copy.name = uniqueCopyName(baseName(copy.name), names);
+            names.push(copy.name);
+            s.library.push(copy);
+            first ??= copy.id;
+          }
+          if (first) s.focusTarget = focus(first);
+          s.mobilePane = 'library';
+          s.view = 'build';
+        });
+        return picked.length;
+      },
+      applyProjects: (projects) => {
+        // One `set` so the working-copy watcher never sees the new list with the old working copy.
+        const st = get();
+        const cur = st.projects.find((p) => p.id === st.currentProjectId);
+        const list = projects.slice();
+        let next = list.find((p) => p.id === st.currentProjectId && !p.deleted);
+        if (!next) {
+          next = liveProjects(list)[0];
+          if (!next) {
+            next = newProject(DEFAULT_PROJECT_NAME, blankProjectData(st.location));
+            list.push(next);
+          }
+        }
+        const target = next;
+        if (target.id === st.currentProjectId && target.data === cur?.data) {
+          set((s) => { s.projects = list; });
+          return;
+        }
+        const switched = target.id !== st.currentProjectId;
+        set((s) => {
+          s.projects = list;
+          s.currentProjectId = target.id;
+          Object.assign(s, loadData(target.data));
+          if (switched) s.focusTarget = null;
+        });
+      },
+      setAccount: (fn) => set((s) => { fn(s.account); }),
       startOver: () =>
         set((s) => {
           s.library = [];
@@ -569,9 +792,10 @@ export const useStore = create<Store>()(
     })),
     {
       name: STORAGE_KEY,
-      version: 4,
+      version: 5,
       storage: createJSONStorage(() => debouncedStorage()),
       migrate: (persisted, version) => {
+        if (version >= 5) return persisted as Persisted;
         const d = persisted as AppData & { scenarios: (Scenario & { taxRate?: number })[] };
         if (version < 2) {
           d.location ??= { ...DEFAULT_LOCATION };
@@ -582,22 +806,55 @@ export const useStore = create<Store>()(
         }
         if (version < 3) d.analysis = normaliseAnalysis(d.analysis);
         if (version < 4) for (const sc of d.scenarios ?? []) sc.variables ??= [];
-        // Visual effects are always reduced now; drop the old toggle.
-        delete (d as { reduceEffects?: boolean }).reduceEffects;
-        return d;
+        // v5: everything so far becomes the first project.
+        const p = newProject(DEFAULT_PROJECT_NAME, {
+          library: d.library ?? [],
+          scenarios: (d.scenarios ?? []).map((sc) => ({ ...sc, variables: sc.variables ?? [] })),
+          activeScenarioId: d.activeScenarioId ?? null,
+          analysis: normaliseAnalysis(d.analysis),
+          location: d.location ?? { ...DEFAULT_LOCATION },
+        });
+        const out: Persisted = { projects: [p], currentProjectId: p.id, view: d.view ?? 'build', period: d.period ?? 'monthly' };
+        return out;
       },
-      partialize: (s): AppData => ({
-        library: s.library,
-        scenarios: s.scenarios,
-        activeScenarioId: s.activeScenarioId,
+      partialize: (s): Persisted => ({
+        projects: s.projects,
+        currentProjectId: s.currentProjectId,
         view: s.view,
         period: s.period,
-        analysis: s.analysis,
-        location: s.location,
       }),
+      // Load the open project into the working copy.
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<Persisted>;
+        const projects = Array.isArray(p.projects) && p.projects.length ? p.projects : current.projects;
+        const open =
+          projects.find((x) => x.id === p.currentProjectId && !x.deleted) ?? liveProjects(projects)[0];
+        if (!open) {
+          const fresh = newProject(DEFAULT_PROJECT_NAME, blankProjectData());
+          return { ...current, ...p, projects: [...projects, fresh], currentProjectId: fresh.id, ...loadData(fresh.data) };
+        }
+        return { ...current, ...p, projects, currentProjectId: open.id, ...loadData(open.data) };
+      },
     },
   ),
 );
 
 export const getState = () => useStore.getState();
+
+/**
+ * Keep the open project's record in step with the working copy. Content edits bump
+ * updatedAt (which also orders the project list and drives sync); switching the active
+ * scenario alone doesn't.
+ */
+useStore.subscribe((s) => {
+  const i = s.projects.findIndex((p) => p.id === s.currentProjectId);
+  if (i < 0) return;
+  const p = s.projects[i];
+  const d = p.data;
+  const content = s.library !== d.library || s.scenarios !== d.scenarios || s.analysis !== d.analysis || s.location !== d.location;
+  if (!content && s.activeScenarioId === d.activeScenarioId) return;
+  const projects = s.projects.slice();
+  projects[i] = { ...p, data: pickData(s), ...(content ? { updatedAt: Date.now() } : {}) };
+  useStore.setState({ projects });
+});
 export { clone };

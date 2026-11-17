@@ -75,8 +75,8 @@ export async function askStartOver() {
   const { scenarios, library, startOver } = useStore.getState();
   if (scenarios.length === 0 && library.length === 0) return;
   const ok = await confirmDialog({
-    title: 'Start over?',
-    message: `This deletes all ${scenarios.length} scenario${scenarios.length === 1 ? '' : 's'} and all ${library.length} library card${library.length === 1 ? '' : 's'} (incomes, expenses and hours). Your location and display settings are kept. Tip: ☰ → Export JSON first if you might want them back.`,
+    title: 'Start this project over?',
+    message: `This deletes all ${scenarios.length} scenario${scenarios.length === 1 ? '' : 's'} and all ${library.length} library card${library.length === 1 ? '' : 's'} (incomes, expenses and hours) from this project. Your other projects, location and display settings are kept. Tip: ☰ → Export JSON first if you might want them back.`,
     confirmLabel: 'Delete everything',
     danger: true,
   });
@@ -84,13 +84,13 @@ export async function askStartOver() {
 }
 
 export async function askLoadSample() {
-  if (await confirmDialog({ title: 'Load sample data?', message: 'Replaces all current cards and scenarios.', confirmLabel: 'Replace', danger: true })) {
+  if (await confirmDialog({ title: 'Load sample data?', message: 'Replaces this project’s cards and scenarios. Your other projects are untouched.', confirmLabel: 'Replace', danger: true })) {
     useStore.getState().replaceAll(sampleData());
   }
 }
 
 export async function askClearAll() {
-  if (await confirmDialog({ title: 'Clear everything?', message: 'Deletes all cards and scenarios and resets settings.', confirmLabel: 'Clear', danger: true })) {
+  if (await confirmDialog({ title: 'Clear this project?', message: 'Deletes this project’s cards and scenarios and resets its location. Your other projects are untouched.', confirmLabel: 'Clear', danger: true })) {
     useStore.getState().replaceAll(emptyData());
   }
 }

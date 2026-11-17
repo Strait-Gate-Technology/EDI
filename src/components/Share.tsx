@@ -108,22 +108,22 @@ export function useIncomingShare() {
       const choice = await chooseDialog({
         title: 'Open shared project?',
         message: hasWork
-          ? `This link contains ${summary} Add them alongside your current work, or replace your current work with them?`
+          ? `This link contains ${summary} Open it as a new project, or add its scenarios to the project you have open?`
           : `This link contains ${summary}`,
         buttons: hasWork
           ? [
               { label: 'Cancel', value: 'cancel', tone: 'plain' },
-              { label: 'Replace mine', value: 'replace', tone: 'danger' },
-              { label: 'Add alongside', value: 'add', tone: 'primary', focus: true },
+              { label: 'Add to this project', value: 'add', tone: 'plain' },
+              { label: 'Open as new project', value: 'new', tone: 'primary', focus: true },
             ]
           : [
               { label: 'Cancel', value: 'cancel', tone: 'plain' },
               { label: 'Open', value: 'replace', tone: 'primary', focus: true },
             ],
       });
-      if (choice === 'add' || choice === 'replace') {
+      if (choice === 'add' || choice === 'replace' || choice === 'new') {
         useStore.getState().importProject(project, choice);
-        toast(choice === 'add' ? 'Shared scenarios added' : 'Shared project opened');
+        toast(choice === 'add' ? 'Shared scenarios added' : choice === 'new' ? 'Opened as a new project' : 'Shared project opened');
       }
     })();
   }, []);

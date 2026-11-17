@@ -16,6 +16,13 @@ npm run dev      # http://localhost:5178
 
 ## How it works
 
+- **Projects:** everything lives in a project, which has its own Library, Scenarios and Analysis.
+  *New Project* (top left) asks for a unique name and an optional description and opens a blank
+  project; the folder button (or the project name pill) lists your projects, newest edit first,
+  to open, rename or delete them. Existing data from older versions opens as "My project".
+- **Import cards:** each Library section has an *Import* button beside *+ New*. Pick another of
+  your projects, tick the cards you want (the header counts `2/5` selected per section) and press
+  *Import*; the copies get new ids, and clashing names get a suffix such as "Rent (2)".
 - **Library (left):** design Income, Expense and Hours cards. Each card has a value + frequency;
   the (+) menu adds **Variables**, and any field accepts `=formula` (e.g.
   `=Fuel Price * Distance / 100 * Efficiency`, `[Name]` for odd names, `12%`,
@@ -23,7 +30,7 @@ npm run dev      # http://localhost:5178
   below the box: Enter or Tab completes, ↑/↓ choose, Esc closes; on touch screens tap one.
   Circular references are detected and flagged. The dashed (+) button at the bottom of each
   section adds a card.
-- **Scenarios (right):** `+ New Scenario`, then drag cards by their grip into the matching zone
+- **Scenarios (right):** the `+` tab after the scenario tabs adds a scenario; drag cards by their grip into the matching zone
   (type-enforced). Dropped cards are **linked** copies. Linked copies are editable in place: an edit changes the library card
   and every linked copy. Click the chain icon to unlink and customise; re-drag from the library to
   get a linked copy again. The *Hours* zone shows a 0–80+ h/week meter coloured by how busy that is
@@ -59,12 +66,14 @@ npm run dev      # http://localhost:5178
   top rack to take it off stage; drag scenarios from the top rack or pool into a column.
 - **Sharing:** the share button (top right) or ☰ → *Share project…* builds a link that contains the
   whole project (cards, scenarios, tax locations, Analysis stage), compressed into the URL fragment
-  (`#p=…`), so nothing is uploaded. It can also be shown as a QR code. Opening a link offers to add
-  the shared scenarios alongside yours or replace yours.
+  (`#p=…`), so nothing is uploaded. It can also be shown as a QR code. Opening a link offers to
+  open it as a new project or add the shared scenarios to the open one.
 - **First visit:** new visitors start empty (no cards or scenarios; tax location New Brunswick,
   Canada) and see a welcome with *Get started* or *Take the tour*, five tooltips over the real UI.
   The tour is also in the ☰ menu, and ☰ → *Load sample data* loads the example project.
-- Everything persists in `localStorage`; the ☰ menu exports/imports JSON.
+- Everything persists in `localStorage` without an account; the ☰ menu exports the open project
+  as JSON and imports a JSON file as a new project. *Login with Google* (in the New Project and
+  project list dialogs) syncs projects across devices; see *Accounts & sync* below.
 
 Source: `src/formula.ts` (parser), `src/calc.ts` (card & scenario maths), `src/store.ts` (state),
 `src/components/*` (UI), `src/styles.css` (glass + per-component hue cycling).
@@ -77,8 +86,34 @@ The app is a static Vite build; `vercel.json` pins the settings.
 2. Leave the detected settings (Framework: Vite, build `npm run build`, output `dist`) and **Deploy**.
 
 Every push to `master` then redeploys production, and other branches/PRs get preview URLs.
-Requires Node ≥ 22.12 (Vercel's default Node 22/24 is fine). Data lives in each visitor's
-browser (`localStorage`), so there is no backend or environment variables to configure.
+Requires Node ≥ 22.12 (Vercel's default Node 22/24 is fine). Without the Firebase variables
+below, data lives only in each visitor's browser (`localStorage`) and the login button is disabled.
+
+## Accounts & sync (Firebase, optional)
+
+1. Create a project at [console.firebase.google.com](https://console.firebase.google.com) (the free
+   Spark plan is enough) and add a **Web app** to it; note its config values.
+2. **Build → Authentication → Sign-in method:** enable **Google**. Under **Settings → Authorized
+   domains**, add your Vercel domain(s) (`localhost` is there by default).
+3. **Build → Firestore Database:** create a database (production mode), then paste
+   `firestore.rules` into its **Rules** tab and publish. Each user can only read and write
+   `users/{their uid}/projects/*`.
+4. Put the web app's config into `.env.local` (git-ignored) and into Vercel's environment
+   variables, then redeploy:
+
+   ```
+   VITE_FIREBASE_API_KEY=...
+   VITE_FIREBASE_AUTH_DOMAIN=<project-id>.firebaseapp.com
+   VITE_FIREBASE_PROJECT_ID=<project-id>
+   VITE_FIREBASE_APP_ID=...
+   ```
+
+   These values are public by design (they identify the project); the rules are what protect the data.
+
+Each project is one Firestore document. On first login, the projects on this device are merged into
+the account (an unused blank project is dropped); afterwards, whichever copy of a project was edited
+most recently wins. Edits push after a short pause and other devices pick them up when their tab
+regains focus. Signing out keeps the local copies.
 
 ## Tax data
 

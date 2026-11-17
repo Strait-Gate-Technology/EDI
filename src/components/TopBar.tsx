@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { emptyData, useStore, type AppData } from '../store';
+import { emptyData, uniqueProjectName, useStore, type AppData } from '../store';
 import { PERIODS } from '../types';
 import { askClearAll, askDeleteScenario, askLoadSample, askStartOver } from './actions';
-import { alertDialog } from './Dialog';
+import { alertDialog, toast } from './Dialog';
+import { openNewProject, openProjects } from './Projects';
 import { EdiPerHour } from './Edi';
 import { LocationPicker, ScenarioTitle } from './Flag';
 import { startTour } from './Tour';
@@ -17,8 +18,9 @@ export function TopBar({ mobile = false }: { mobile?: boolean }) {
   const period = useStore((s) => s.period);
   const location = useStore((s) => s.location);
   const focusId = useStore((s) => s.focusTarget?.id);
-  const { addScenario, setActive, setView, setPeriod, replaceAll, setLocation, clearSlot, duplicateScenario } = useStore.getState();
+  const { addScenario, setActive, setView, setPeriod, setLocation, clearSlot, duplicateScenario } = useStore.getState();
   const library = useStore((s) => s.library);
+  const projectName = useStore((s) => s.projects.find((p) => p.id === s.currentProjectId)?.name ?? '');
   const [ctx, setCtx] = useState<{ id: string; x: number; y: number } | null>(null);
   // Touch long-press opens the same menu as right-click (iOS never fires contextmenu).
   const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number; fired: boolean } | null>(null);
@@ -57,24 +59,37 @@ export function TopBar({ mobile = false }: { mobile?: boolean }) {
 
   const exportData = () => {
     const s = useStore.getState();
-    const data: AppData = {
+    const p = s.projects.find((x) => x.id === s.currentProjectId);
+    const data: AppData & { project?: { name: string; description?: string } } = {
       library: s.library, scenarios: s.scenarios, activeScenarioId: s.activeScenarioId,
       view: s.view, period: s.period, analysis: s.analysis, location: s.location,
+      ...(p ? { project: { name: p.name, ...(p.description ? { description: p.description } : {}) } } : {}),
     };
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `edi-scenarios-${new Date().toISOString().slice(0, 10)}.json`;
+    const slug = (p?.name ?? 'project').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project';
+    a.download = `edi-${slug}-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
   const importData = async (file: File) => {
     try {
-      const data = JSON.parse(await file.text()) as AppData;
+      const data = JSON.parse(await file.text()) as AppData & { project?: { name?: string; description?: string } };
       if (!Array.isArray(data.library) || !Array.isArray(data.scenarios)) throw new Error('Not an EDI export');
-      for (const sc of data.scenarios) sc.location ??= { linked: true, ...(data.location ?? emptyData().location) };
-      replaceAll({ ...emptyData(), ...data });
+      const d = { ...emptyData(), ...data };
+      for (const sc of d.scenarios) sc.location ??= { linked: true, ...d.location };
+      // Imports open as a new project, leaving the current one untouched.
+      const st = useStore.getState();
+      const base = data.project?.name?.trim() || file.name.replace(/\.json$/i, '').replace(/^edi-/, '') || 'Imported project';
+      const name = uniqueProjectName(st.projects, base);
+      st.createProject(name, data.project?.description, {
+        library: d.library, scenarios: d.scenarios, activeScenarioId: d.activeScenarioId ?? d.scenarios[0]?.id ?? null,
+        analysis: d.analysis, location: d.location,
+      });
+      if (data.period) setPeriod(data.period);
+      toast(`Imported as “${name}”`);
     } catch (e) {
       alertDialog('Could not import', e instanceof Error ? e.message : String(e));
     }
@@ -82,16 +97,22 @@ export function TopBar({ mobile = false }: { mobile?: boolean }) {
 
   return (
     <header className="topbar glass cycle" style={cycle('topbar', 260, 540)}>
-      <button type="button" className="glass-btn new-scenario" onClick={addScenario} title="New Scenario">
+      <button type="button" className="glass-btn new-project" onClick={() => openNewProject()} title="New project">
         <span className="plus-orb cycle" style={cycle('plus-orb', 90, 200)}><Icon name="plus" size={18} /></span>
-        <span className="label">{mobile ? 'New' : 'New Scenario'}</span>
+        <span className="label">{mobile ? 'New' : 'New Project'}</span>
+      </button>
+      <button type="button" className="glass-btn icon-btn open-project" onClick={() => openProjects()} title="Open project" aria-label="Open project">
+        <Icon name="folder" size={17} />
+      </button>
+      <button type="button" className="project-pill" onClick={() => openProjects()} title={`Project: ${projectName} — click to switch`}>
+        {projectName}
       </button>
       <button
         type="button"
         className="glass-btn start-over"
         onClick={askStartOver}
         disabled={scenarios.length === 0 && library.length === 0}
-        title="Delete all scenarios and library cards"
+        title="Delete this project’s scenarios and library cards"
       >
         <Icon name="trash" size={14} />
         <span className="label">Start Over</span>
@@ -172,6 +193,16 @@ export function TopBar({ mobile = false }: { mobile?: boolean }) {
         })}
         {rackHover && <span className="rack-hint">Drop to take it off the stage</span>}
       </nav>
+      <button
+        type="button"
+        className={'add-scenario-tab' + (scenarios.length ? '' : ' has-label')}
+        onClick={() => { addScenario(); setView('build'); }}
+        title="New scenario"
+        aria-label="New scenario"
+      >
+        <Icon name="plus" size={16} />
+        {!scenarios.length && <span>New scenario</span>}
+      </button>
 
       {ctx && ctxScenario && (
         <div className="menu context-menu" role="menu" aria-label={`${ctxScenario.name} actions`} style={{ left: ctx.x, top: ctx.y }}>
@@ -235,10 +266,10 @@ export function TopBar({ mobile = false }: { mobile?: boolean }) {
           items={[
             { label: 'Take the tour', hint: 'Five quick tips', onClick: startTour },
             { label: 'Share project…', hint: 'Link or QR code with everything', onClick: () => openShare() },
-            { label: 'Export JSON', hint: 'Download all cards & scenarios', onClick: exportData },
-            { label: 'Import JSON…', hint: 'Replace with an export', onClick: () => fileRef.current?.click() },
-            { label: 'Load sample data', hint: 'Replaces current data', onClick: askLoadSample },
-            { label: 'Clear everything', danger: true, onClick: askClearAll },
+            { label: 'Export JSON', hint: 'Download this project', onClick: exportData },
+            { label: 'Import JSON…', hint: 'Opens as a new project', onClick: () => fileRef.current?.click() },
+            { label: 'Load sample data', hint: 'Replaces this project’s data', onClick: askLoadSample },
+            { label: 'Clear this project', danger: true, onClick: askClearAll },
           ]}
         />
         <input

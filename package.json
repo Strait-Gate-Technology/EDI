@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "firebase": "^13.4.0",
     "immer": "^11.2.9",
     "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",

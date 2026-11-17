@@ -29,9 +29,9 @@ const STEPS: Step[] = [
     prep: build('library'),
   },
   {
-    target: () => '.new-scenario',
+    target: () => '.add-scenario-tab',
     title: 'Add a scenario',
-    body: 'A scenario is one option you’re weighing: a job offer, a commute, a contract. Create as many as you like; each gets a tab up here showing its EDI per hour.',
+    body: 'A scenario is one option you’re weighing: a job offer, a commute, a contract. Add one with + ; each gets a tab up here showing its EDI per hour. Scenarios and cards live in a project: use New Project or the folder to start or switch projects.',
     prep: build('scenario'),
   },
   {

@@ -24,7 +24,8 @@ export function cycle(seed: string, minSec = 150, maxSec = 480): CSSProperties {
 
 type IconName =
   | 'plus' | 'link' | 'unlink' | 'trash' | 'grip' | 'copy' | 'x' | 'chart' | 'back' | 'arrow'
-  | 'clock' | 'up' | 'down' | 'menu' | 'swap' | 'jump' | 'share' | 'qr' | 'warn' | 'variable' | 'calendar';
+  | 'clock' | 'up' | 'down' | 'menu' | 'swap' | 'jump' | 'share' | 'qr' | 'warn' | 'variable' | 'calendar'
+  | 'folder' | 'import' | 'check' | 'more' | 'cloud';
 
 const PATHS: Record<IconName, ReactNode> = {
   plus: <path d="M12 5v14M5 12h14" />,
@@ -82,6 +83,16 @@ const PATHS: Record<IconName, ReactNode> = {
   ),
   // "x" in a box: a named value
   variable: <path d="M4 5h16v14H4zM9 9l6 6M15 9l-6 6" />,
+  folder: <path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z" />,
+  // tray with an arrow coming in
+  import: <path d="M12 3v11M7.5 9.5L12 14l4.5-4.5M4 15v4h16v-4" />,
+  check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  more: (
+    <>
+      <circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" />
+    </>
+  ),
+  cloud: <path d="M7 18h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.4 11.1 3.5 3.5 0 0 0 7 18z" />,
 };
 
 /** Small red warning mark shown beside a value that is a problem (negative EDI, too many hours). */
@@ -94,7 +105,7 @@ export function WarnMark({ title }: { title: string }) {
 }
 
 export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
-  const filled = name === 'grip';
+  const filled = name === 'grip' || name === 'more';
   return (
     <svg
       width={size}
