@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { freeNames } from '../formula';
 import { cardFreeNames, effectiveDef, hoursFmt, money, nameToken, pct, type ScenarioTotals } from '../calc';
 import { scenarioLocation, useStore } from '../store';
 import { TAX_ASSUMPTIONS, TAX_YEAR, hasIncomeTax } from '../tax/engine';
@@ -11,6 +12,7 @@ import { EdiAmount, EdiPerHour, NEEDS_PERIOD_MSG, OVER_HOURS_MSG } from './Edi';
 import { Flag, LocationPicker, LocationSuffix } from './Flag';
 import { DRAG_PARENT_PREFIX, scrollAndFocus, useAllTotals, useLibraryMap } from './hooks';
 import { DRAG_LIB } from './LibraryPanel';
+import { HoursMeter } from './HoursMeter';
 import { Icon, WarnMark, cycle } from './ui';
 
 export const DRAG_MOVE = (k: Kind) => `application/x-edi-move-${k}`;
@@ -277,71 +279,10 @@ function Zone({ kind, scenario, lib, totals }: { kind: Kind; scenario: Scenario;
   );
 }
 
-/** Weekly-hours tiers (h/week): how busy a schedule this is. */
-const HOUR_TIERS = [
-  { max: 15, label: 'Light', color: '#8fd0f5' },
-  { max: 30, label: 'Moderate', color: '#9ee39a' },
-  { max: 40, label: 'Full-time', color: '#f5c04a' },
-  { max: 45, label: 'Full / active', color: '#f58a4a' },
-  { max: 55, label: 'Busy', color: '#e8484a' },
-  { max: 60, label: 'Very busy', color: '#3d5cc7' },
-  { max: Infinity, label: 'Maxed', color: '#9b2d55' },
-];
-const METER_MAX = 80;
-/** 16 waking hours a day (8 h sleep a night). */
-const WAKING_PER_WEEK = 16 * 7;
-
-/** Slim bar beside the Hours title: 0–80+ h/week, coloured by how busy that is. */
-function HoursMeter({ weekly }: { weekly: number }) {
-  const h = Number.isFinite(weekly) ? Math.max(0, weekly) : 0;
-  const tier = HOUR_TIERS.find((t) => h < t.max) ?? HOUR_TIERS[HOUR_TIERS.length - 1];
-  const shown = h >= 10 ? Math.round(h) : Math.round(h * 10) / 10;
-  const over = h > METER_MAX;
-  const ranges = HOUR_TIERS.map((t, i) => {
-    const lo = i ? HOUR_TIERS[i - 1].max : 0;
-    return `${t.label}: ${lo}${Number.isFinite(t.max) ? `–${t.max}` : '+'} h`;
-  });
-  const title = [
-    `${shown} h/week · ${tier.label}`,
-    `≈ ${Math.round((h / WAKING_PER_WEEK) * 100)}% of ${WAKING_PER_WEEK} waking hours (8 h sleep a night)`,
-    '',
-    ...ranges,
-  ].join('\n');
-  return (
-    <span
-      className="hours-meter"
-      role="meter"
-      aria-valuemin={0}
-      aria-valuemax={METER_MAX}
-      aria-valuenow={Math.min(h, METER_MAX)}
-      aria-valuetext={`${shown} hours a week, ${tier.label}`}
-      aria-label="Weekly hours"
-      title={title}
-    >
-      <span className="hm-track">
-        {HOUR_TIERS.map((t, i) => {
-          const lo = i ? HOUR_TIERS[i - 1].max : 0;
-          const hi = Math.min(t.max, METER_MAX);
-          return (
-            <span
-              key={t.label}
-              className="hm-band"
-              style={{ left: `${(lo / METER_MAX) * 100}%`, width: `${((hi - lo) / METER_MAX) * 100}%`, background: t.color }}
-            />
-          );
-        })}
-        <span className="hm-fill" style={{ width: `${(Math.min(h, METER_MAX) / METER_MAX) * 100}%`, background: tier.color }} />
-      </span>
-      <span className="hm-label">
-        <b>{shown}{over ? '+' : ''}</b> h/wk · <span style={{ color: tier.color }}>{tier.label}</span>
-      </span>
-    </span>
-  );
-}
-
 /** Scenario-specific values (e.g. Distance) that any card in this scenario can use by name. */
 function VariablesZone({ scenario, lib, totals }: { scenario: Scenario; lib: Map<string, CardDef>; totals: ScenarioTotals }) {
   const addVar = useStore((s) => s.addScenarioVariable);
+  const addMissing = useStore((s) => s.addMissingVariables);
   const updateVar = useStore((s) => s.updateScenarioVariable);
   const removeVar = useStore((s) => s.removeScenarioVariable);
   const clearFocus = useStore((s) => s.clearFocus);
@@ -358,6 +299,37 @@ function VariablesZone({ scenario, lib, totals }: { scenario: Scenario; lib: Map
       usedBy.set(k, [...(usedBy.get(k) ?? []), def.name]);
     }
   }
+
+  // Names that cards (or other variables' formulas) use but no variable defines yet.
+  const missing = new Map<string, { name: string; users: string[] }>();
+  const need = (n: string, user: string) => {
+    const k = n.toLowerCase();
+    if (totals.scope.byName.has(k)) return;
+    const m = missing.get(k) ?? { name: n, users: [] };
+    if (!m.users.includes(user)) m.users.push(user);
+    missing.set(k, m);
+  };
+  for (const c of scenario.cards) {
+    const def = effectiveDef(c, lib);
+    for (const n of cardFreeNames(def)) need(n, def.name);
+  }
+  const varRefs = scenario.variables
+    .filter((v) => v.name.trim())
+    .map((v) => ({ id: v.id, name: v.name.trim(), lower: v.name.trim().toLowerCase() }));
+  for (const v of scenario.variables) {
+    if (!v.expr.trim().startsWith('=')) continue;
+    const src = v.expr.trim().slice(1);
+    const user = v.name.trim() || 'a variable';
+    for (const n of freeNames(src, varRefs)) need(n, user);
+    // Other variables this formula refers to count as "used by" it.
+    for (const r of varRefs) {
+      if (r.id === v.id) continue;
+      if (freeNames(src, varRefs.filter((x) => x.id !== r.id)).some((n) => n.toLowerCase() === r.lower)) {
+        usedBy.set(r.lower, [...(usedBy.get(r.lower) ?? []), user]);
+      }
+    }
+  }
+  const missingList = [...missing.values()];
 
   // Focus a variable that was just created (auto-added by a card, or via + Variable).
   const target = focusTarget && scenario.variables.find((v) => focusTarget.id === v.id || focusTarget.id === v.id + ':name');
@@ -393,7 +365,7 @@ function VariablesZone({ scenario, lib, totals }: { scenario: Scenario; lib: Map
         </span>
       </div>
       <div className="zone-vars">
-        {scenario.variables.length === 0 && (
+        {scenario.variables.length === 0 && missingList.length === 0 && (
           <div className="zone-empty">
             No variables yet. Add one, or add a card whose formula uses a name it doesn’t define.
           </div>
@@ -434,6 +406,29 @@ function VariablesZone({ scenario, lib, totals }: { scenario: Scenario; lib: Map
                   {v.name.trim()}
                 </button>
               ))}
+          </div>
+        )}
+        {missingList.length > 0 && (
+          <div className="needs var-missing">
+            <span className="needs-label" title="Names used in this scenario’s formulas that no variable defines yet">
+              <Icon name="variable" size={12} /> Missing:
+            </span>
+            {missingList.map((m) => (
+              <button
+                type="button"
+                key={m.name}
+                className="var-chip var-chip--add var-chip--suggest"
+                title={`Used by ${m.users.join(', ')} — click to add`}
+                onClick={() => addMissing(scenario.id, [m.name])}
+              >
+                <Icon name="plus" size={11} /> {m.name}
+              </button>
+            ))}
+            {missingList.length > 1 && (
+              <button type="button" className="var-chip var-chip--add" onClick={() => addMissing(scenario.id, missingList.map((m) => m.name))}>
+                Add all
+              </button>
+            )}
           </div>
         )}
         <button type="button" className="glass-btn add-var" onClick={() => addVar(scenario.id)}>

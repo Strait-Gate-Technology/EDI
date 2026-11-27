@@ -29,7 +29,18 @@ export function LibraryPanel() {
     <aside className="library panel glass cycle" style={cycle('library-panel', 300, 600)} aria-label="Card library">
       <header className="panel-head">
         <div>
-          <h2>Library</h2>
+          <div className="panel-title-row">
+            <h2>Library</h2>
+            <button
+              type="button"
+              className="glass-btn small"
+              onClick={() => openImportCards()}
+              aria-label="Import cards from another project"
+              title="Import cards from another project"
+            >
+              <Icon name="import" size={13} /> Import
+            </button>
+          </div>
           <p className="muted">Scenario-agnostic cards. Drag them by the grip into a scenario.</p>
         </div>
       </header>
@@ -45,15 +56,6 @@ export function LibraryPanel() {
                   <span className="count">{cards.length}</span>
                 </h3>
                 <div className="lib-head-actions">
-                  <button
-                    type="button"
-                    className="glass-btn small"
-                    onClick={() => openImportCards(kind)}
-                    aria-label={`Import ${KIND_META[kind].plural.toLowerCase()} from another project`}
-                    title="Import cards from another project"
-                  >
-                    <Icon name="import" size={13} /> Import
-                  </button>
                   <button
                     type="button"
                     className="glass-btn small"

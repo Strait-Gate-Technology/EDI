@@ -10,7 +10,9 @@
   },
   "dependencies": {
     "firebase": "^13.4.0",
+    "html-to-image": "^1.11.13",
     "immer": "^11.2.9",
+    "jspdf": "^3.0.3",
     "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { emptyData, uniqueProjectName, useStore, type AppData } from '../store';
 import { PERIODS } from '../types';
+import { askExportReport } from '../report';
 import { askClearAll, askDeleteScenario, askLoadSample, askStartOver } from './actions';
 import { alertDialog, toast } from './Dialog';
 import { openNewProject, openProjects } from './Projects';
@@ -266,7 +267,8 @@ export function TopBar({ mobile = false }: { mobile?: boolean }) {
           items={[
             { label: 'Take the tour', hint: 'Five quick tips', onClick: startTour },
             { label: 'Share project…', hint: 'Link or QR code with everything', onClick: () => openShare() },
-            { label: 'Export JSON', hint: 'Download this project', onClick: exportData },
+            { label: 'Export as…', hint: 'PDF or PNG of the analysis', onClick: askExportReport },
+            { label: 'Export JSON', hint: 'Download this project’s data', onClick: exportData },
             { label: 'Import JSON…', hint: 'Opens as a new project', onClick: () => fileRef.current?.click() },
             { label: 'Load sample data', hint: 'Replaces this project’s data', onClick: askLoadSample },
             { label: 'Clear this project', danger: true, onClick: askClearAll },

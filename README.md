@@ -20,7 +20,7 @@ npm run dev      # http://localhost:5178
   *New Project* (top left) asks for a unique name and an optional description and opens a blank
   project; the folder button (or the project name pill) lists your projects, newest edit first,
   to open, rename or delete them. Existing data from older versions opens as "My project".
-- **Import cards:** each Library section has an *Import* button beside *+ New*. Pick another of
+- **Import cards:** the *Import* button beside the *Library* title opens the importer. Pick another of
   your projects, tick the cards you want (the header counts `2/5` selected per section) and press
   *Import*; the copies get new ids, and clashing names get a suffix such as "Rent (2)".
 - **Library (left):** design Income, Expense and Hours cards. Each card has a value + frequency;
@@ -39,8 +39,9 @@ npm run dev      # http://localhost:5178
   scenario, such as `Distance` or `Minutes each way`. A card formula may use a name it doesn't
   define itself; each scenario supplies the value, so one *Gas* card serves every commute. In the
   library such cards show *Per scenario: Distance*. Adding the card to a scenario that lacks the
-  variable creates it (empty) and focuses it. A card's own fields win over a scenario variable
-  with the same name.
+  variable creates it (empty) and focuses it. Names used by the scenario's cards or variable
+  formulas that don't exist yet appear as dashed *Missing* chips (`+ Rate`); click one to add it,
+  or *Add all*. A card's own fields win over a scenario variable with the same name.
 - **Limits:** income, expense and hours values can't be negative (flagged, counted as 0). A
   scenario's hours can't exceed 168 h/week (24 h × 365 days a year); above that EDI / hour isn't
   computed. A negative EDI is allowed and shown in red with ⚠.
@@ -62,8 +63,13 @@ npm run dev      # http://localhost:5178
   scenario with one-time cards but no period can't be computed (shown "—" with ⚠ and a *Set period*
   link). One-time amounts aren't taxed yet.
 - **Analysis:** side-by-side columns (at least 3; drop a scenario in to add one). Each shows
-  EDI / hour and, beside it, *Total EDI* for the selected period. Drag a column onto another to swap, onto the pool or the
+  EDI / hour and, beside it, *Total EDI* for the selected period, plus net income, expenses, EDI and
+  the same busyness meter for hours (h/week and tier, with the period's hours as a hint). Drag a column onto another to swap, onto the pool or the
   top rack to take it off stage; drag scenarios from the top rack or pool into a column.
+- **Export as… PDF / PNG:** the *Export as…* button above the Analysis stage (or ☰ → *Export as…*)
+  generates a light, print-friendly report of the scenarios on stage, in stage order, branded
+  "EDI — Equivalent Disposable Income Group". The PDF is A4 landscape, three scenarios per row,
+  with rows never split across pages.
 - **Sharing:** the share button (top right) or ☰ → *Share project…* builds a link that contains the
   whole project (cards, scenarios, tax locations, Analysis stage), compressed into the URL fragment
   (`#p=…`), so nothing is uploaded. It can also be shown as a QR code. Opening a link offers to

@@ -49,9 +49,9 @@ function PickProject({ onPick }: { onPick: (p: Project) => void }) {
   );
 }
 
-function PickCards({ from, first, onBack, close }: { from: Project; first: Kind; onBack: () => void; close: (v?: string | null) => void }) {
+function PickCards({ from, first, onBack, close }: { from: Project; first?: Kind; onBack: () => void; close: (v?: string | null) => void }) {
   const [sel, setSel] = useState<Set<string>>(() => new Set());
-  const kinds = [first, ...KINDS.filter((k) => k !== first)];
+  const kinds = first ? [first, ...KINDS.filter((k) => k !== first)] : KINDS;
   const toggle = (id: string) =>
     setSel((s) => {
       const n = new Set(s);
@@ -130,7 +130,7 @@ function PickCards({ from, first, onBack, close }: { from: Project; first: Kind;
   );
 }
 
-function ImportCards({ first, close }: { first: Kind; close: (v?: string | null) => void }) {
+function ImportCards({ first, close }: { first?: Kind; close: (v?: string | null) => void }) {
   const [fromId, setFromId] = useState<string | null>(null);
   const from = useStore((s) => s.projects.find((p) => p.id === fromId && !p.deleted));
   return (
@@ -150,6 +150,6 @@ function ImportCards({ first, close }: { first: Kind; close: (v?: string | null)
 }
 
 /** Library only: copy cards from another project into the open one's library. */
-export function openImportCards(first: Kind) {
+export function openImportCards(first?: Kind) {
   return openDialog({ title: 'Import cards', wide: true, render: (close) => <ImportCards first={first} close={close} /> });
 }

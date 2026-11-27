@@ -25,7 +25,7 @@ export function cycle(seed: string, minSec = 150, maxSec = 480): CSSProperties {
 type IconName =
   | 'plus' | 'link' | 'unlink' | 'trash' | 'grip' | 'copy' | 'x' | 'chart' | 'back' | 'arrow'
   | 'clock' | 'up' | 'down' | 'menu' | 'swap' | 'jump' | 'share' | 'qr' | 'warn' | 'variable' | 'calendar'
-  | 'folder' | 'import' | 'check' | 'more' | 'cloud';
+  | 'folder' | 'import' | 'check' | 'more' | 'cloud' | 'export';
 
 const PATHS: Record<IconName, ReactNode> = {
   plus: <path d="M12 5v14M5 12h14" />,
@@ -86,6 +86,7 @@ const PATHS: Record<IconName, ReactNode> = {
   folder: <path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z" />,
   // tray with an arrow coming in
   import: <path d="M12 3v11M7.5 9.5L12 14l4.5-4.5M4 15v4h16v-4" />,
+  export: <path d="M14 3h7v7M21 3l-9 9M18 14v6H4V6h6" />,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   more: (
     <>
@@ -129,11 +130,16 @@ export function Menu({
   items,
   align = 'left',
   label,
+  buttonClass,
+  disabled,
 }: {
   trigger: ReactNode;
   items: { label: string; hint?: string; onClick: () => void; danger?: boolean; disabled?: boolean }[];
   align?: 'left' | 'right';
   label: string;
+  /** Replaces the default square icon-button look, e.g. for a text button. */
+  buttonClass?: string;
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -154,7 +160,8 @@ export function Menu({
     <div className="menu-wrap" ref={ref}>
       <button
         type="button"
-        className={'glass-btn icon-btn' + (open ? ' is-open' : '')}
+        className={(buttonClass ?? 'glass-btn icon-btn') + (open ? ' is-open' : '')}
+        disabled={disabled}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={label}

@@ -6,15 +6,16 @@ import { KINDS, KIND_META, PERIODS, describePoi, fmtDate, poiDetail, type Scenar
 import { focusPeriod } from './actions';
 import { EdiAmount, EdiPerHour, NEEDS_PERIOD_MSG } from './Edi';
 import { Flag, ScenarioTitle } from './Flag';
+import { HoursMeter } from './HoursMeter';
 import { DRAG_SCENARIO, DRAG_SLOT, useAllTotals } from './hooks';
-import { Icon, cycle } from './ui';
+import { exportAnalysis } from '../report';
+import { Icon, Menu, cycle } from './ui';
 
 type Metric = { key: string; label: string; get: (t: ScenarioTotals) => number; unit: '$' | 'h' };
 const METRICS: Metric[] = [
   { key: 'net', label: 'Net income', get: (t) => t.netIncome, unit: '$' },
   { key: 'exp', label: 'Expenses', get: (t) => t.expenses, unit: '$' },
   { key: 'edi', label: 'EDI', get: (t) => t.edi, unit: '$' },
-  { key: 'hrs', label: 'Hours', get: (t) => t.hours, unit: 'h' },
 ];
 
 const endDrag = () => document.body.classList.remove('dragging-scenario', 'dragging-slot');
@@ -46,7 +47,21 @@ export function Analysis({ mobile = false }: { mobile?: boolean }) {
   }, [shownKey, totals]);
 
   return (
-    <div className="analysis">
+    <div className="analysis has-bar">
+      <div className="analysis-bar">
+        <span className="analysis-bar-note">{shown.length ? 'Ranked by EDI / hour' : ''}</span>
+        <Menu
+          label="Export as…"
+          align="right"
+          buttonClass="glass-btn small text-btn"
+          disabled={shown.length === 0}
+          trigger={<><Icon name="export" size={14} /> Export as…</>}
+          items={[
+            { label: 'as PDF', hint: 'Printable report of the stage', onClick: () => exportAnalysis('pdf') },
+            { label: 'as PNG', hint: 'One image to share', onClick: () => exportAnalysis('png') },
+          ]}
+        />
+      </div>
       <div
         className={'stage' + (stageHover ? ' is-hover' : '')}
         style={mobile ? undefined : { gridTemplateColumns: `repeat(${count}, minmax(250px, 1fr))` }}
@@ -281,6 +296,13 @@ const Column = memo(function Column(props: {
             </div>
           );
         })}
+        <div className={'metric metric--hours' + (t.overHours ? ' is-over' : '')}>
+          <div className="metric-row">
+            <span>Hours</span>
+            {period !== 'weekly' && <small className="muted" title={`Hours per ${pm.label.toLowerCase()} period`}>≈ {hoursFmt(per(t.hours))}/{pm.short}</small>}
+          </div>
+          <HoursMeter weekly={t.weeklyHours} wide />
+        </div>
         <div className="metric-row small muted">
           <span className="tax-where">
             <Flag id={flagId(loc.country)} title={countryOf(loc.country).name} />
